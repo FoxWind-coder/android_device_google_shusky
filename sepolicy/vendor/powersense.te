@@ -6,10 +6,8 @@ type powersense_sysfs, fs_type, sysfs_type;
 # Конфиг-проперти демона (persist.vendor.powersense.*) — объявление в property.te
 # через vendor_public_prop(vendor_powersense_prop)
 get_prop(powersensed, vendor_powersense_prop)
-# ручные тесты через adb shell (debug); UI (слой 4) пойдёт через AIDL HAL
-userdebug_or_eng(`
-  set_prop(shell, vendor_powersense_prop)
-')
+# Писатели: только сам демон (слой 4, AIDL HAL). Ручные тесты — через
+# magisk-su (setprop вне compiled policy), компилируемых allow не требуется.
 
 # Power HAL (libperfmgr, runs as root/hal_power_default): writes bypass flags
 # from powerhint.json camera/fingerprint boost actions
