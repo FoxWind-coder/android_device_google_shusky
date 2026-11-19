@@ -47,3 +47,10 @@ binder_use(powersensed)
 allow powersensed vndbinder_device:chr_file rw_file_perms;
 allow powersensed vndservicemanager:binder { call transfer };
 set_prop(powersensed, vendor_powersense_prop)
+
+# Settings (system_app) -> powersense HAL binder-клиент
+allow system_app hal_powersense_service:service_manager find;
+binder_call(system_app, powersensed)
+binder_call(powersensed, system_app)
+allow system_app powersended:memfd_file { read write getattr map };
+allow powersensed system_app:memfd_file { read write getattr map };
