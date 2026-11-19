@@ -2,7 +2,7 @@ aidl_interface {
     name: "android.hardware.powersense",
     owner: "foxwind",
     vendor_available: true,
-    srcs: ["aidl/android/hardware/powersense/IPowerSense.aidl"],
+    srcs: ["android/hardware/powersense/IPowerSense.aidl"],
     stability: "vintf",
     backend: {
         cpp: { enabled: false },
