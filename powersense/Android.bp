@@ -6,7 +6,7 @@ aidl_interface {
     backend: {
         cpp: { enabled: false },
         java: { sdk_version: "module_current" },
-        ndk: { vndk: { enabled: true } },
+        ndk: { },
     },
     frozen: false,
 }
