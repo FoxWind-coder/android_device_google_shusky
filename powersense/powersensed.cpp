@@ -163,7 +163,7 @@ using namespace aidl::android::hardware::powersense;
 struct PsService : public BnPowerSense {
     ndk::ScopedAStatus getConfig(std::string* out) override {
         std::string e = GetProperty(std::string(kPropPrefix) + "enabled", "0");
-        std::string j = "{\"enabled\":" + (e == "1" ? "true" : "false");
+        std::string j = std::string("{\"enabled\":") + (e == "1" ? "true" : "false");
         for (int d = 0; d < 3; d++)
             j += ",\"cap" + std::to_string(d) + "\":" +
                  GetProperty(std::string(kPropPrefix) + "cap" + std::to_string(d), "0");
