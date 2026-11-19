@@ -1,0 +1,214 @@
+/*
+ * powersensed — EvolutionX PowerSense policy daemon
+ *
+ * Combines per-cluster frequency cap sources and applies the minimum
+ * to /sys/kernel/powersense/cap_domain{0,1,2}_khz (patched exynos-acme).
+ *
+ * Sources (all optional, 0/unset = unconstrained):
+ *   - manual per-domain caps            persist.sys.powersense.cap.d0/1/2  (kHz)
+ *   - battery SoC curve                 persist.sys.powersense.soc.points   ("soc:pct,...")
+ *   - thermal curve (discharging)       persist.sys.powersense.therm.points ("temp_milli:pct,...")
+ *   - thermal curve (charging)          persist.sys.powersense.chrg.points
+ *
+ * Camera / fingerprint exceptions are handled in-kernel via bypass flags
+ * written by the power HAL from powerhint.json boost actions.
+ */
+
+#include <android-base/logging.h>
+#include <android-base/properties.h>
+#include <android-base/strings.h>
+
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include <thread>
+#include <vector>
+#include <algorithm>
+
+using android::base::GetProperty;
+using android::base::SetProperty;
+using android::base::Tokenize;
+using android::base::Trim;
+
+static constexpr const char* kPsDir = "/sys/kernel/powersense";
+static constexpr const char* kPropPrefix = "persist.sys.powersense.";
+static constexpr int kRepCpu[3] = {0, 4, 8};   // little, mid, big (zuma)
+
+struct CurvePoint {
+    int x;      // SoC %  or  temp milli-degrees
+    int pct;    // percent of stock max
+};
+
+static int g_stock_max[3];
+
+static int read_file_int(const char* path, int def) {
+    FILE* f = fopen(path, "r");
+    if (!f) return def;
+    int v = def;
+    if (fscanf(f, "%d", &v) != 1) v = def;
+    fclose(f);
+    return v;
+}
+
+static void write_file(const char* path, const char* value) {
+    FILE* f = fopen(path, "w");
+    if (!f) return;
+    fputs(value, f);
+    fclose(f);
+}
+
+static bool read_stock_max() {
+    char path[128];
+    for (int d = 0; d < 3; d++) {
+        snprintf(path, sizeof(path),
+                 "/sys/devices/system/cpu/cpu%d/cpufreq/cpuinfo_max_freq", kRepCpu[d]);
+        g_stock_max[d] = read_file_int(path, 0);
+        if (g_stock_max[d] <= 0) return false;
+    }
+    return true;
+}
+
+/* Парсит "x1:p1,x2:p2,..." в отсортированный по x вектор */
+static std::vector<CurvePoint> parse_curve(const std::string& spec) {
+    std::vector<CurvePoint> out;
+    for (auto& tok : Tokenize(spec, ",")) {
+        auto kv = Tokenize(tok, ":");
+        if (kv.size() != 2) continue;
+        CurvePoint p{atoi(Trim(kv[0]).c_str()), atoi(Trim(kv[1]).c_str())};
+        if (p.pct < 0) p.pct = 0;
+        if (p.pct > 100) p.pct = 100;
+        out.push_back(p);
+    }
+    std::sort(out.begin(), out.end(),
+              [](const CurvePoint& a, const CurvePoint& b) { return a.x < b.x; });
+    return out;
+}
+
+/* Линейная интерполяция процента по x; за границами — ближайшая точка */
+static int curve_pct(const std::vector<CurvePoint>& c, int x) {
+    if (c.empty()) return -1;  // кривая не задана
+    if (x <= c.front().x) return c.front().pct;
+    if (x >= c.back().x) return c.back().pct;
+    for (size_t i = 1; i < c.size(); i++) {
+        if (x <= c[i].x) {
+            const CurvePoint& a = c[i - 1];
+            const CurvePoint& b = c[i];
+            if (b.x == a.x) return b.pct;
+            int t = (x - a.x) * 100 / (b.x - a.x);
+            return a.pct + (b.pct - a.pct) * t / 100;
+        }
+    }
+    return c.back().pct;
+}
+
+static int read_soc() {
+    return read_file_int("/sys/class/power_supply/battery/capacity", -1);
+}
+
+static bool read_charging() {
+    FILE* f = fopen("/sys/class/power_supply/battery/status", "r");
+    if (!f) return false;
+    char buf[64] = {0};
+    fgets(buf, sizeof(buf), f);
+    fclose(f);
+    std::string s = Trim(buf);
+    return s == "Charging" || s == "Full" || s == "Fast";
+}
+
+/* Температура: зона по типу из проперти, дефолт — первая содержащая "VIRTUAL-SKIN" */
+static int read_thermal(const std::string& want_type) {
+    static int cached_zone = -1;
+    char path[160];
+
+    if (cached_zone < 0) {
+        for (int z = 0; z < 96; z++) {
+            snprintf(path, sizeof(path), "/sys/class/thermal/thermal_zone%d/type", z);
+            FILE* f = fopen(path, "r");
+            if (!f) break;
+            char t[96] = {0};
+            fgets(t, sizeof(t), f);
+            fclose(f);
+            std::string ts = Trim(t);
+            if (!want_type.empty() && ts == want_type) { cached_zone = z; break; }
+            if (want_type.empty() && ts.find("VIRTUAL-SKIN") != std::string::npos) {
+                cached_zone = z; break;
+            }
+        }
+        if (cached_zone < 0) cached_zone = 0;
+    }
+    snprintf(path, sizeof(path), "/sys/class/thermal/thermal_zone%d/temp", cached_zone);
+    return read_file_int(path, -1);
+}
+
+int main() {
+    LOG(INFO) << "powersensed: starting";
+
+    if (access(kPsDir, F_OK) != 0) {
+        LOG(ERROR) << "powersensed: " << kPsDir << " missing — patched kernel required";
+        return 1;
+    }
+    while (!read_stock_max()) {
+        LOG(WARNING) << "powersensed: cpufreq not ready, retry";
+        std::this_thread::sleep_for(std::chrono::seconds(2));
+    }
+    LOG(INFO) << "powersensed: stock max little/mid/big = "
+              << g_stock_max[0] << "/" << g_stock_max[1] << "/" << g_stock_max[2];
+
+    int last_written[3] = {-1, -1, -1};
+
+    while (true) {
+        bool enabled = GetProperty(kPropPrefix + std::string("enabled"), "0") == "1";
+
+        int cap_khz[3] = {0, 0, 0};
+
+        if (enabled) {
+            // 1) ручные капы
+            for (int d = 0; d < 3; d++) {
+                int v = atoi(GetProperty(kPropPrefix + std::string("cap.d") +
+                                         std::to_string(d), "0").c_str());
+                if (v > 0) cap_khz[d] = v;
+            }
+            // 2) SoC-кривая (в процентах от стока)
+            auto soc_curve = parse_curve(GetProperty(kPropPrefix + std::string("soc.points"), ""));
+            if (!soc_curve.empty()) {
+                int soc = read_soc();
+                if (soc >= 0) {
+                    int pct = curve_pct(soc_curve, soc);
+                    if (pct >= 0)
+                        for (int d = 0; d < 3; d++) {
+                            int v = (int)((long long)g_stock_max[d] * pct / 100);
+                            if (cap_khz[d] == 0 || v < cap_khz[d]) cap_khz[d] = v;
+                        }
+                }
+            }
+            // 3) термо-кривая: обычная или зарядная
+            const char* curve_prop = read_charging() ? "chrg.points" : "therm.points";
+            auto th_curve = parse_curve(GetProperty(kPropPrefix + std::string(curve_prop), ""));
+            if (!th_curve.empty()) {
+                std::string zt = GetProperty(kPropPrefix + std::string("therm.zone"), "");
+                int temp = read_thermal(zt);
+                if (temp > 0) {
+                    int pct = curve_pct(th_curve, temp);
+                    if (pct >= 0)
+                        for (int d = 0; d < 3; d++) {
+                            int v = (int)((long long)g_stock_max[d] * pct / 100);
+                            if (cap_khz[d] == 0 || v < cap_khz[d]) cap_khz[d] = v;
+                        }
+                }
+            }
+        }
+
+        for (int d = 0; d < 3; d++) {
+            if (cap_khz[d] != last_written[d]) {
+                char path[96], val[24];
+                snprintf(path, sizeof(path), "%s/cap_domain%d_khz", kPsDir, d);
+                snprintf(val, sizeof(val), "%d", cap_khz[d]);
+                write_file(path, val);
+                last_written[d] = cap_khz[d];
+                LOG(INFO) << "powersense: domain" << d << " cap -> " << (cap_khz[d] ?: 0);
+            }
+        }
+        std::this_thread::sleep_for(std::chrono::seconds(2));
+    }
+}

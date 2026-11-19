@@ -1,0 +1,11 @@
+cc_binary {
+    name: "powersensed",
+    vendor: true,
+    srcs: ["powersensed.cpp"],
+    shared_libs: [
+        "libbase",
+        "liblog",
+    ],
+    init_rc: ["powersensed.rc"],
+    cflags: ["-Wall", "-Werror"],
+}

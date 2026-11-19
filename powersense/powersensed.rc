@@ -1,0 +1,5 @@
+service powersensed /vendor/bin/powersensed
+    class late_start
+    user root
+    group root
+    seclabel u:r:powersensed:s0

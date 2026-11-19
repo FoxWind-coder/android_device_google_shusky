@@ -13,3 +13,15 @@ userdebug_or_eng(`
   allow su powersense_sysfs:dir { search };
   allow su powersense_sysfs:file { getattr open read write };
 ')
+
+# powersensed policy daemon (vendor)
+type powersensed, domain;
+init_daemon_domain(powersensed)
+
+allow powersensed powersense_sysfs:dir { search };
+allow powersensed powersense_sysfs:dir { search };
+allow powersensed powersense_sysfs:file { getattr open read write };
+
+# чтение cpufreq / power_supply / thermal зон
+allow powersensed sysfs:dir { search open read getattr };
+allow powersensed sysfs:file { open read getattr };
