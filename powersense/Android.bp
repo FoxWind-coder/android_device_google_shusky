@@ -1,3 +1,16 @@
+aidl_interface {
+    name: "android.hardware.powersense",
+    vendor_available: true,
+    srcs: ["aidl/android/hardware/powersense/IPowerSense.aidl"],
+    stability: "vintf",
+    backend: {
+        cpp: { enabled: false },
+        java: { sdk_version: "module_current" },
+        ndk: { vndk: { enabled: true } },
+    },
+    frozen: false,
+}
+
 cc_binary {
     name: "powersensed",
     vendor: true,
@@ -5,7 +18,20 @@ cc_binary {
     shared_libs: [
         "libbase",
         "liblog",
+        "libbinder_ndk",
+        "android.hardware.powersense-V1-ndk",
     ],
     init_rc: ["powersensed.rc"],
     cflags: ["-Wall", "-Werror"],
+}
+
+cc_binary {
+    name: "powersensectl",
+    vendor: true,
+    srcs: ["powersensectl.cpp"],
+    shared_libs: [
+        "libbase",
+        "android.hardware.powersense-V1-ndk",
+        "libbinder_ndk",
+    ],
 }

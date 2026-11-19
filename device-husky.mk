@@ -23,7 +23,8 @@ PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.fingerprint.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.fingerprint.xml
 
 # PowerSense experimental power settings (EvolutionX)
-PRODUCT_PACKAGES += powersensed
+PRODUCT_PACKAGES += powersensed powersensectl
+DEVICE_MANIFEST_FILE += device/google/shusky/powersense/powersense_manifest.xml
 
 # GPS
 PRODUCT_PACKAGES += \

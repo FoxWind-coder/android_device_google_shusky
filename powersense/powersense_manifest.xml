@@ -1,0 +1,7 @@
+<manifest version="1.0" type="device">
+    <hal format="aidl">
+        <name>android.hardware.powersense</name>
+        <version>1</version>
+        <fqname>IPowerSense/default</fqname>
+    </hal>
+</manifest>

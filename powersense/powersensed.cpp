@@ -14,6 +14,10 @@
  * written by the power HAL from powerhint.json boost actions.
  */
 
+#include <android/binder_manager.h>
+#include <android/binder_process.h>
+#include <android/hardware/powersense/BnPowerSense.h>
+
 #include <android-base/logging.h>
 #include <android-base/properties.h>
 #include <android-base/strings.h>
@@ -141,6 +145,52 @@ static int read_thermal(const std::string& want_type) {
     return read_file_int(path, -1);
 }
 
+
+/* ---------- минимальный плоский JSON ---------- */
+static std::string jget(const std::string& j, const std::string& key) {
+    std::string pat = "\"" + key + "\":";
+    size_t p = j.find(pat);
+    if (p == std::string::npos) return "";
+    p += pat.size();
+    if (j[p] == '"') { size_t e = j.find('"', p + 1); return j.substr(p + 1, e - p - 1); }
+    size_t e = j.find_first_of(",}", p);
+    return Trim(j.substr(p, e - p));
+}
+static std::string jstr(const std::string& s) { return "\"" + s + "\""; }
+
+using namespace aidl::android::hardware::powersense;
+
+struct PsService : public BnPowerSense {
+    ndk::ScopedAStatus getConfig(std::string* out) override {
+        std::string e = GetProperty(kPropPrefix + "enabled", "0");
+        std::string j = "{\"enabled\":" + (e == "1" ? "true" : "false");
+        for (int d = 0; d < 3; d++)
+            j += ",\"cap" + std::to_string(d) + "\":" +
+                 GetProperty(kPropPrefix + "cap" + std::to_string(d), "0");
+        j += ",\"soc\":" + jstr(GetProperty(kPropPrefix + "soc", ""));
+        j += ",\"therm\":" + jstr(GetProperty(kPropPrefix + "therm", ""));
+        j += ",\"chrg\":" + jstr(GetProperty(kPropPrefix + "chrg", ""));
+        j += ",\"zone\":" + jstr(GetProperty(kPropPrefix + "zone", ""));
+        *out = j + "}";
+        return ndk::ScopedAStatus::ok();
+    }
+    ndk::ScopedAStatus setConfig(const std::string& in_json) override {
+        SetProperty(kPropPrefix + "enabled", jget(in_json, "enabled") == "true" ? "1" : "0");
+        for (int d = 0; d < 3; d++) {
+            std::string v = jget(in_json, "cap" + std::to_string(d));
+            if (!v.empty()) SetProperty(kPropPrefix + "cap" + std::to_string(d), v);
+        }
+        for (const char* k : {"soc", "therm", "chrg", "zone"})
+            SetProperty(kPropPrefix + k, jget(in_json, k));
+        return ndk::ScopedAStatus::ok();
+    }
+    ndk::ScopedAStatus getInfo(std::string* out) override {
+        *out = "{\"stock\":[" + std::to_string(g_stock_max[0]) + "," +
+               std::to_string(g_stock_max[1]) + "," + std::to_string(g_stock_max[2]) + "]}";
+        return ndk::ScopedAStatus::ok();
+    }
+};
+
 int main() {
     LOG(INFO) << "powersensed: starting";
 
@@ -152,7 +202,13 @@ int main() {
         LOG(WARNING) << "powersensed: cpufreq not ready, retry";
         std::this_thread::sleep_for(std::chrono::seconds(2));
     }
-    LOG(INFO) << "powersensed: stock max little/mid/big = "
+    ABinderProcess_startThreadPool();
+    auto svc = ndk::SharedRefBase::make<PsService>();
+    binder_status_t st = AServiceManager_addService(
+        svc->asBinder().get(), "android.hardware.powersense.IPowerSense/default");
+    LOG(INFO) << "powersense: HAL service registered: " << (st == STATUS_OK);
+
+        LOG(INFO) << "powersensed: stock max little/mid/big = "
               << g_stock_max[0] << "/" << g_stock_max[1] << "/" << g_stock_max[2];
 
     int last_written[3] = {-1, -1, -1};
