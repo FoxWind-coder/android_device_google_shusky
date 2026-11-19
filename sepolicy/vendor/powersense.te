@@ -32,3 +32,9 @@ allow powersensed powersense_sysfs:file { getattr open read write };
 # чтение cpufreq / power_supply / thermal зон
 allow powersensed sysfs:dir { search open read getattr };
 allow powersensed sysfs:file { open read getattr };
+
+# power_supply (SoC/charging) и thermal-зоны имеют отдельные метки
+allow powersensed sysfs_batteryinfo:dir { search };
+allow powersensed sysfs_batteryinfo:file { open read getattr };
+allow powersensed sysfs_thermal:dir { search };
+allow powersensed sysfs_thermal:file { open read getattr };
