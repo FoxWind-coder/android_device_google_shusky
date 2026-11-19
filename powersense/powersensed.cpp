@@ -206,7 +206,15 @@ int main() {
     auto svc = ndk::SharedRefBase::make<PsService>();
     binder_status_t st = AServiceManager_addService(
         svc->asBinder().get(), "android.hardware.powersense.IPowerSense/default");
-    LOG(INFO) << "powersense: HAL service registered: " << (st == STATUS_OK);
+    LOG(INFO) << "powersense: HAL service addService status=" << static_cast<int>(st)
+              << " (0=ok)";
+    if (st != STATUS_OK) {
+        // retry: иногда первый add падает из-за гонки с SM старта vendor-этапа
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+        st = AServiceManager_addService(
+            svc->asBinder().get(), "android.hardware.powersense.IPowerSense/default");
+        LOG(INFO) << "powersense: HAL service retry status=" << static_cast<int>(st);
+    }
 
         LOG(INFO) << "powersensed: stock max little/mid/big = "
               << g_stock_max[0] << "/" << g_stock_max[1] << "/" << g_stock_max[2];
