@@ -46,4 +46,4 @@ allow powersensed hal_powersense_service:service_manager { add find };
 binder_use(powersensed)
 allow powersensed vndbinder_device:chr_file rw_file_perms;
 allow powersensed vndservicemanager:binder { call transfer };
-set_prop(powersended, vendor_powersense_prop)
+set_prop(powersensed, vendor_powersense_prop)
