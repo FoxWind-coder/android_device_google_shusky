@@ -16,6 +16,7 @@ userdebug_or_eng(`
 
 # powersensed policy daemon (vendor)
 type powersensed, domain;
+type powersensed_exec, exec_type, file_type, vendor_file_type;
 init_daemon_domain(powersensed)
 
 allow powersensed powersense_sysfs:dir { search };
