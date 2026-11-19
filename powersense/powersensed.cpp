@@ -162,26 +162,26 @@ using namespace aidl::android::hardware::powersense;
 
 struct PsService : public BnPowerSense {
     ndk::ScopedAStatus getConfig(std::string* out) override {
-        std::string e = GetProperty(kPropPrefix + "enabled", "0");
+        std::string e = GetProperty(std::string(kPropPrefix) + "enabled", "0");
         std::string j = "{\"enabled\":" + (e == "1" ? "true" : "false");
         for (int d = 0; d < 3; d++)
             j += ",\"cap" + std::to_string(d) + "\":" +
-                 GetProperty(kPropPrefix + "cap" + std::to_string(d), "0");
-        j += ",\"soc\":" + jstr(GetProperty(kPropPrefix + "soc", ""));
-        j += ",\"therm\":" + jstr(GetProperty(kPropPrefix + "therm", ""));
-        j += ",\"chrg\":" + jstr(GetProperty(kPropPrefix + "chrg", ""));
-        j += ",\"zone\":" + jstr(GetProperty(kPropPrefix + "zone", ""));
+                 GetProperty(std::string(kPropPrefix) + "cap" + std::to_string(d), "0");
+        j += ",\"soc\":" + jstr(GetProperty(std::string(kPropPrefix) + "soc", ""));
+        j += ",\"therm\":" + jstr(GetProperty(std::string(kPropPrefix) + "therm", ""));
+        j += ",\"chrg\":" + jstr(GetProperty(std::string(kPropPrefix) + "chrg", ""));
+        j += ",\"zone\":" + jstr(GetProperty(std::string(kPropPrefix) + "zone", ""));
         *out = j + "}";
         return ndk::ScopedAStatus::ok();
     }
     ndk::ScopedAStatus setConfig(const std::string& in_json) override {
-        SetProperty(kPropPrefix + "enabled", jget(in_json, "enabled") == "true" ? "1" : "0");
+        SetProperty(std::string(kPropPrefix) + "enabled", jget(in_json, "enabled") == "true" ? "1" : "0");
         for (int d = 0; d < 3; d++) {
             std::string v = jget(in_json, "cap" + std::to_string(d));
-            if (!v.empty()) SetProperty(kPropPrefix + "cap" + std::to_string(d), v);
+            if (!v.empty()) SetProperty(std::string(kPropPrefix) + "cap" + std::to_string(d), v);
         }
         for (const char* k : {"soc", "therm", "chrg", "zone"})
-            SetProperty(kPropPrefix + k, jget(in_json, k));
+            SetProperty(std::string(kPropPrefix) + k, jget(in_json, k));
         return ndk::ScopedAStatus::ok();
     }
     ndk::ScopedAStatus getInfo(std::string* out) override {
@@ -214,19 +214,19 @@ int main() {
     int last_written[3] = {-1, -1, -1};
 
     while (true) {
-        bool enabled = GetProperty(kPropPrefix + std::string("enabled"), "0") == "1";
+        bool enabled = GetProperty(std::string(kPropPrefix) + std::string("enabled"), "0") == "1";
 
         int cap_khz[3] = {0, 0, 0};
 
         if (enabled) {
             // 1) ручные капы
             for (int d = 0; d < 3; d++) {
-                int v = atoi(GetProperty(kPropPrefix + std::string("cap") +
+                int v = atoi(GetProperty(std::string(kPropPrefix) + std::string("cap") +
                                          std::to_string(d), "0").c_str());
                 if (v > 0) cap_khz[d] = v;
             }
             // 2) SoC-кривая (в процентах от стока)
-            auto soc_curve = parse_curve(GetProperty(kPropPrefix + std::string("soc"), ""));
+            auto soc_curve = parse_curve(GetProperty(std::string(kPropPrefix) + std::string("soc"), ""));
             if (!soc_curve.empty()) {
                 int soc = read_soc();
                 if (soc >= 0) {
@@ -240,9 +240,9 @@ int main() {
             }
             // 3) термо-кривая: обычная или зарядная
             const char* curve_prop = read_charging() ? "chrg" : "therm";
-            auto th_curve = parse_curve(GetProperty(kPropPrefix + std::string(curve_prop), ""));
+            auto th_curve = parse_curve(GetProperty(std::string(kPropPrefix) + std::string(curve_prop), ""));
             if (!th_curve.empty()) {
-                std::string zt = GetProperty(kPropPrefix + std::string("zone"), "");
+                std::string zt = GetProperty(std::string(kPropPrefix) + std::string("zone"), "");
                 int temp = read_thermal(zt);
                 if (temp > 0) {
                     int pct = curve_pct(th_curve, temp);
