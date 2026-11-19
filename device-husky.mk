@@ -24,7 +24,7 @@ PRODUCT_COPY_FILES += \
 
 # PowerSense experimental power settings (EvolutionX)
 PRODUCT_PACKAGES += powersensed powersensectl
-DEVICE_MANIFEST_FILE += device/google/shusky/powersense/powersense_manifest.xml
+PRODUCT_COPY_FILES += device/google/shusky/powersense/powersense_manifest.xml:$(TARGET_COPY_OUT_VENDOR)/etc/vintf/manifest/powersense.xml
 
 # GPS
 PRODUCT_PACKAGES += \
