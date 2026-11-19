@@ -52,5 +52,5 @@ set_prop(powersensed, vendor_powersense_prop)
 allow system_app hal_powersense_service:service_manager find;
 binder_call(system_app, powersensed)
 binder_call(powersensed, system_app)
-allow system_app powersended:memfd_file { read write getattr map };
+allow system_app powersensed:memfd_file { read write getattr map };
 allow powersensed system_app:memfd_file { read write getattr map };
