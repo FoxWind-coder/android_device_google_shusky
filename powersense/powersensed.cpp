@@ -32,7 +32,7 @@ using android::base::Tokenize;
 using android::base::Trim;
 
 static constexpr const char* kPsDir = "/sys/kernel/powersense";
-static constexpr const char* kPropPrefix = "persist.vendor.powersense.";
+static constexpr const char* kPropPrefix = "persist.vendor.ps.";
 static constexpr int kRepCpu[3] = {0, 4, 8};   // little, mid, big (zuma)
 
 struct CurvePoint {
@@ -165,12 +165,12 @@ int main() {
         if (enabled) {
             // 1) ручные капы
             for (int d = 0; d < 3; d++) {
-                int v = atoi(GetProperty(kPropPrefix + std::string("cap.d") +
+                int v = atoi(GetProperty(kPropPrefix + std::string("cap") +
                                          std::to_string(d), "0").c_str());
                 if (v > 0) cap_khz[d] = v;
             }
             // 2) SoC-кривая (в процентах от стока)
-            auto soc_curve = parse_curve(GetProperty(kPropPrefix + std::string("soc.points"), ""));
+            auto soc_curve = parse_curve(GetProperty(kPropPrefix + std::string("soc"), ""));
             if (!soc_curve.empty()) {
                 int soc = read_soc();
                 if (soc >= 0) {
@@ -183,10 +183,10 @@ int main() {
                 }
             }
             // 3) термо-кривая: обычная или зарядная
-            const char* curve_prop = read_charging() ? "chrg.points" : "therm.points";
+            const char* curve_prop = read_charging() ? "chrg" : "therm";
             auto th_curve = parse_curve(GetProperty(kPropPrefix + std::string(curve_prop), ""));
             if (!th_curve.empty()) {
-                std::string zt = GetProperty(kPropPrefix + std::string("therm.zone"), "");
+                std::string zt = GetProperty(kPropPrefix + std::string("zone"), "");
                 int temp = read_thermal(zt);
                 if (temp > 0) {
                     int pct = curve_pct(th_curve, temp);
