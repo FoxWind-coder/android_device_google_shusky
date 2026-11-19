@@ -40,9 +40,7 @@ allow powersensed sysfs_thermal:dir { search };
 allow powersensed sysfs_thermal:file { open read getattr };
 
 # ---- AIDL HAL android.hardware.powersense ----
-type hal_powersense_service, hal_service_type, service_manager_type;
-hal_server_domain(powersensed, hal_powersense)
+type hal_powersense_service, hwservice_manager_type;
+add_hwservice(powersensed, hal_powersense_service)
+hwbinder_use(powersensed)
 set_prop(powersensed, vendor_powersense_prop)
-
-# Клиент из system: Settings (system_app) — для слоя 4b
-hal_client_domain(system_app, hal_powersense)
