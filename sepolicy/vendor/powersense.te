@@ -3,6 +3,17 @@
 
 type powersense_sysfs, fs_type, sysfs_type;
 
+# Конфиг-проперти демона (persist.vendor.powersense.*)
+type powersense_prop, property_type;
+
+allow powersensed powersense_prop:file { getattr map open read };
+
+# будущий UI (system_app) и shell для ручных тестов смогут писать
+allow system_app powersense_prop:file { append getattr map open read };
+userdebug_or_eng(`
+  allow shell powersense_prop:file { append getattr map open read };
+')
+
 # Power HAL (libperfmgr, runs as root/hal_power_default): writes bypass flags
 # from powerhint.json camera/fingerprint boost actions
 allow hal_power_default powersense_sysfs:dir { search };

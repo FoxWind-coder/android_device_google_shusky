@@ -32,7 +32,7 @@ using android::base::Tokenize;
 using android::base::Trim;
 
 static constexpr const char* kPsDir = "/sys/kernel/powersense";
-static constexpr const char* kPropPrefix = "persist.sys.powersense.";
+static constexpr const char* kPropPrefix = "persist.vendor.powersense.";
 static constexpr int kRepCpu[3] = {0, 4, 8};   // little, mid, big (zuma)
 
 struct CurvePoint {
