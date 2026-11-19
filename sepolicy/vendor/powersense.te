@@ -1,0 +1,15 @@
+# PowerSense (EvolutionX experimental power settings)
+# sysfs interface exported by patched exynos-acme kernel module
+
+type powersense_sysfs, fs_type, sysfs_type;
+
+# Power HAL (libperfmgr, runs as root/hal_power_default): writes bypass flags
+# from powerhint.json camera/fingerprint boost actions
+allow hal_power_default powersense_sysfs:dir { search };
+allow hal_power_default powersense_sysfs:file { getattr open read write };
+
+# Debug/testing via su on userdebug builds
+userdebug_or_eng(`
+  allow su powersense_sysfs:dir { search };
+  allow su powersense_sysfs:file { getattr open read write };
+')
