@@ -3,15 +3,13 @@
 
 type powersense_sysfs, fs_type, sysfs_type;
 
-# Конфиг-проперти демона (persist.vendor.powersense.*)
-type vendor_powersense_prop, property_type;
-
-allow powersensed vendor_powersense_prop:file { getattr map open read };
-
-# будущий UI (system_app) и shell для ручных тестов смогут писать
-allow system_app vendor_powersense_prop:file { append getattr map open read };
+# Конфиг-проперти демона (persist.vendor.powersense.*) — объявление в property.te
+# через vendor_public_prop(vendor_powersense_prop)
+get_prop(powersensed, vendor_powersense_prop)
+# UI (слой 4) и shell (debug) пишут через property service
+set_prop(system_app, vendor_powersense_prop)
 userdebug_or_eng(`
-  allow shell vendor_powersense_prop:file { append getattr map open read };
+  set_prop(shell, vendor_powersense_prop)
 ')
 
 # Power HAL (libperfmgr, runs as root/hal_power_default): writes bypass flags

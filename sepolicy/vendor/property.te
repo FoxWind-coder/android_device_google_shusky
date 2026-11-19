@@ -1,0 +1,5 @@
+# PowerSense (EvolutionX) property declarations
+
+# Конфиг powersensed: persist.vendor.powersense.*
+# public: читается демоном (vendor), пишется Settings UI (system_app) и shell (debug)
+vendor_public_prop(vendor_powersense_prop)
