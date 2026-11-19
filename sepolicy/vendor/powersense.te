@@ -47,7 +47,3 @@ binder_use(powersensed)
 allow powersensed vndbinder_device:chr_file rw_file_perms;
 allow powersensed vndservicemanager:binder { call transfer };
 set_prop(powersensed, vendor_powersense_prop)
-
-# vnd-канал (если libbinder_ndk выберет vndservicemanager)
-allow powersensed vndservicemanager_device:chr_file rw_file_perms;
-allow powersensed vndservicemanager:binder { call transfer };
