@@ -81,39 +81,56 @@ static void read_freq_tables() {
     }
 }
 
-/* per-uid CPU (usec) из /proc/uid_cputime/show_uid_stat */
-static std::vector<std::pair<int, unsigned long long>> g_uid_last;
-static bool check_whitelisted_activity(int window_sec) {
-    if (g_whitelist_uids.empty()) return false;
-    FILE* f = fopen("/proc/uid_cputime/show_uid_stat", "r");
-    if (!f) return false;
-    std::vector<std::pair<int, unsigned long long>> now;
+/* Foreground-детект: cpuset top-app (ActivityManager сам держит там
+ * foreground-процесс). Читаем tasks -> pid -> uid, сравниваем с whitelist. */
+static const char* kTopAppPaths[] = {
+    "/dev/cpuset/top-app/tasks",
+    "/dev/stune/top-app/tasks",
+    "/sys/fs/cgroup/cpuset/top-app/tasks",
+    nullptr,
+};
+static std::string g_topapp_path;
+
+static int pid_to_uid(int pid) {
+    char path[64];
+    snprintf(path, sizeof(path), "/proc/%d/status", pid);
+    FILE* f = fopen(path, "r");
+    if (!f) return -1;
     char line[256];
-    unsigned long long u, st;
-    int uid;
+    int uid = -1;
     while (fgets(line, sizeof(line), f)) {
-        if (sscanf(line, "%d: %llu %llu", &uid, &u, &st) == 3)
-            now.push_back({uid, u + st});
+        if (sscanf(line, "Uid: %d", &uid) == 1) break;
     }
     fclose(f);
-    unsigned long long threshold =
-        (unsigned long long)(0.25 * window_sec) * 1000000ULL;
-    bool active = false;
-    for (auto& kv : now) {
-        if (!active && std::find(g_whitelist_uids.begin(), g_whitelist_uids.end(),
-                                 kv.first) != g_whitelist_uids.end()) {
-            for (auto& prev : g_uid_last) {
-                if (prev.first == kv.first && kv.second > prev.second &&
-                    (kv.second - prev.second) > threshold) {
-                    active = true;
-                    break;
-                }
+    return uid;
+}
+
+static bool check_foreground_whitelisted() {
+    if (g_whitelist_uids.empty()) return false;
+    if (g_topapp_path.empty()) {
+        for (int i = 0; kTopAppPaths[i]; i++) {
+            if (access(kTopAppPaths[i], R_OK) == 0) {
+                g_topapp_path = kTopAppPaths[i];
+                break;
             }
         }
-        if (active) break;
+        if (g_topapp_path.empty()) return false;
     }
-    g_uid_last = now;
-    return active;
+    FILE* f = fopen(g_topapp_path.c_str(), "r");
+    if (!f) return false;
+    bool hit = false;
+    int pid;
+    char line[64];
+    while (!hit && fgets(line, sizeof(line), f)) {
+        if (sscanf(line, "%d", &pid) == 1 && pid > 0) {
+            int uid = pid_to_uid(pid);
+            if (uid > 0 && std::find(g_whitelist_uids.begin(), g_whitelist_uids.end(),
+                                     uid) != g_whitelist_uids.end())
+                hit = true;
+        }
+    }
+    fclose(f);
+    return hit;
 }
 
 static bool read_stock_max() {
@@ -301,8 +318,8 @@ int main() {
                     int uid = atoi(Trim(tok).c_str());
                     if (uid > 0) g_whitelist_uids.push_back(uid);
                 }
-                if (!g_whitelist_uids.empty() && check_whitelisted_activity(2))
-                    g_app_boost_until = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+                if (!g_whitelist_uids.empty() && check_foreground_whitelisted())
+                    g_app_boost_until = std::chrono::steady_clock::now() + std::chrono::seconds(5);
                 app_boost = std::chrono::steady_clock::now() < g_app_boost_until;
             }
             if (app_boost) {
