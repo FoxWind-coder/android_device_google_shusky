@@ -4,13 +4,13 @@
  *   powersensectl set '{"enabled":true,"cap2":1700000,"soc":"80:90,40:55"}'
  */
 #include <android/binder_manager.h>
-#include <android/hardware/powersense/IPowerSense.h>
+#include <aidl/android/hardware/powersense/IPowerSense.h>
 #include <android-base/logging.h>
 
 #include <cstdio>
 #include <string>
 
-using aidl::android::hardware::powersense::IPowerSense;
+using namespace aidl::android::hardware::powersense;
 
 int main(int argc, char** argv) {
     if (argc < 2) {
