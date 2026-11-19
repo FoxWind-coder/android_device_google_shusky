@@ -40,7 +40,7 @@ allow powersensed sysfs_thermal:dir { search };
 allow powersensed sysfs_thermal:file { open read getattr };
 
 # ---- AIDL HAL android.hardware.powersense ----
-# AIDL через libbinder_ndk регистрируется в vndservicemanager (не hwservicemanager!)
+# AIDL через libbinder_ndk: регистрация в ГЛАВНОМ servicemanager (как все android.hardware.* HAL)
 type hal_powersense_service, service_manager_type;
 allow powersensed hal_powersense_service:service_manager { add find };
 binder_use(powersensed)

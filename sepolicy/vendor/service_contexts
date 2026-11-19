@@ -1,1 +1,2 @@
 android.hardware.media.c2.IComponentStore/default9 u:object_r:hal_codec2_service:s0
+android.hardware.powersense.IPowerSense/default u:object_r:hal_powersense_service:s0
