@@ -45,6 +45,9 @@ struct CurvePoint {
 };
 
 static int g_stock_max[3];
+static std::vector<int> g_freq_table[3];
+static std::vector<int> g_whitelist_uids;
+static std::chrono::steady_clock::time_point g_app_boost_until;
 
 static int read_file_int(const char* path, int def) {
     FILE* f = fopen(path, "r");
@@ -60,6 +63,57 @@ static void write_file(const char* path, const char* value) {
     if (!f) return;
     fputs(value, f);
     fclose(f);
+}
+
+static void read_freq_tables() {
+    char path[128];
+    for (int d = 0; d < 3; d++) {
+        snprintf(path, sizeof(path),
+                 "/sys/devices/system/cpu/cpu%d/cpufreq/scaling_available_frequencies",
+                 kRepCpu[d]);
+        FILE* f = fopen(path, "r");
+        if (!f) continue;
+        g_freq_table[d].clear();
+        int v;
+        while (fscanf(f, "%d", &v) == 1) g_freq_table[d].push_back(v);
+        fclose(f);
+        std::sort(g_freq_table[d].begin(), g_freq_table[d].end());
+    }
+}
+
+/* per-uid CPU (usec) из /proc/uid_cputime/show_uid_stat */
+static std::vector<std::pair<int, unsigned long long>> g_uid_last;
+static bool check_whitelisted_activity(int window_sec) {
+    if (g_whitelist_uids.empty()) return false;
+    FILE* f = fopen("/proc/uid_cputime/show_uid_stat", "r");
+    if (!f) return false;
+    std::vector<std::pair<int, unsigned long long>> now;
+    char line[256];
+    unsigned long long u, st;
+    int uid;
+    while (fgets(line, sizeof(line), f)) {
+        if (sscanf(line, "%d: %llu %llu", &uid, &u, &st) == 3)
+            now.push_back({uid, u + st});
+    }
+    fclose(f);
+    unsigned long long threshold =
+        (unsigned long long)(0.25 * window_sec) * 1000000ULL;
+    bool active = false;
+    for (auto& kv : now) {
+        if (!active && std::find(g_whitelist_uids.begin(), g_whitelist_uids.end(),
+                                 kv.first) != g_whitelist_uids.end()) {
+            for (auto& prev : g_uid_last) {
+                if (prev.first == kv.first && kv.second > prev.second &&
+                    (kv.second - prev.second) > threshold) {
+                    active = true;
+                    break;
+                }
+            }
+        }
+        if (active) break;
+    }
+    g_uid_last = now;
+    return active;
 }
 
 static bool read_stock_max() {
@@ -171,6 +225,7 @@ struct PsService : public BnPowerSense {
         j += ",\"therm\":" + jstr(GetProperty(std::string(kPropPrefix) + "therm", ""));
         j += ",\"chrg\":" + jstr(GetProperty(std::string(kPropPrefix) + "chrg", ""));
         j += ",\"zone\":" + jstr(GetProperty(std::string(kPropPrefix) + "zone", ""));
+        j += ",\"apps\":" + jstr(GetProperty(std::string(kPropPrefix) + "apps", ""));
         *out = j + "}";
         return ndk::ScopedAStatus::ok();
     }
@@ -185,8 +240,17 @@ struct PsService : public BnPowerSense {
         return ndk::ScopedAStatus::ok();
     }
     ndk::ScopedAStatus getInfo(std::string* out) override {
-        *out = "{\"stock\":[" + std::to_string(g_stock_max[0]) + "," +
-               std::to_string(g_stock_max[1]) + "," + std::to_string(g_stock_max[2]) + "]}";
+        std::string j = "{\"stock\":[" + std::to_string(g_stock_max[0]) + "," +
+               std::to_string(g_stock_max[1]) + "," + std::to_string(g_stock_max[2]) + "]";
+        j += ",\"freqs\":[";
+        for (int d = 0; d < 3; d++) {
+            j += (d ? ",[" : "[");
+            for (size_t i = 0; i < g_freq_table[d].size(); i++)
+                j += (i ? "," : "") + std::to_string(g_freq_table[d][i]);
+            j += "]";
+        }
+        j += "]}";
+        *out = j;
         return ndk::ScopedAStatus::ok();
     }
 };
@@ -216,6 +280,7 @@ int main() {
         LOG(INFO) << "powersense: HAL service retry status=" << static_cast<int>(st);
     }
 
+        read_freq_tables();
         LOG(INFO) << "powersensed: stock max little/mid/big = "
               << g_stock_max[0] << "/" << g_stock_max[1] << "/" << g_stock_max[2];
 
@@ -227,6 +292,23 @@ int main() {
         int cap_khz[3] = {0, 0, 0};
 
         if (enabled) {
+            // 0) исключения: приложения с максимальной производительностью
+            bool app_boost = false;
+            {
+                std::string apps = GetProperty(std::string(kPropPrefix) + "apps", "");
+                g_whitelist_uids.clear();
+                for (auto& tok : Tokenize(apps, ",")) {
+                    int uid = atoi(Trim(tok).c_str());
+                    if (uid > 0) g_whitelist_uids.push_back(uid);
+                }
+                if (!g_whitelist_uids.empty() && check_whitelisted_activity(2))
+                    g_app_boost_until = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+                app_boost = std::chrono::steady_clock::now() < g_app_boost_until;
+            }
+            if (app_boost) {
+                for (int d = 0; d < 3; d++) cap_khz[d] = 0;
+            }
+
             // 1) ручные капы
             for (int d = 0; d < 3; d++) {
                 int v = atoi(GetProperty(std::string(kPropPrefix) + std::string("cap") +
