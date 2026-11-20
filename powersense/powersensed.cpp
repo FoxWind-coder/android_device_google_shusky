@@ -131,32 +131,23 @@ static bool check_foreground_whitelisted() {
     if (check_uid_cgroup_dir("/dev/cpuctl/top-app")) return true;
     /* 2) foreground cgroup: активные приложения процесса */
     if (check_uid_cgroup_dir("/dev/cpuctl/foreground")) return true;
-    /* 3) cpuset fallback (платформы, где top-app наполняется) */
-    if (g_topapp_path.empty()) {
-        for (int i = 0; kTopAppPaths[i]; i++) {
-            if (access(kTopAppPaths[i], R_OK) == 0) {
-                g_topapp_path = kTopAppPaths[i];
-                break;
+    /* 3) pid-файлы всех групп: любой uid из whitelist в любой группе — hit */
+    for (int i = 0; kTopAppPaths[i]; i++) {
+        FILE* f = fopen(kTopAppPaths[i], "r");
+        if (!f) continue;
+        bool hit = false;
+        int pid;
+        char line[64];
+        while (!hit && fgets(line, sizeof(line), f)) {
+            if (sscanf(line, "%d", &pid) == 1 && pid > 0) {
+                int uid = pid_to_uid(pid);
+                if (uid > 0 && std::find(g_whitelist_uids.begin(), g_whitelist_uids.end(),
+                                         uid) != g_whitelist_uids.end())
+                    hit = true;
             }
         }
-    }
-    if (!g_topapp_path.empty()) {
-        FILE* f = fopen(g_topapp_path.c_str(), "r");
-        if (f) {
-            bool hit = false;
-            int pid;
-            char line[64];
-            while (!hit && fgets(line, sizeof(line), f)) {
-                if (sscanf(line, "%d", &pid) == 1 && pid > 0) {
-                    int uid = pid_to_uid(pid);
-                    if (uid > 0 && std::find(g_whitelist_uids.begin(), g_whitelist_uids.end(),
-                                             uid) != g_whitelist_uids.end())
-                        hit = true;
-                }
-            }
-            fclose(f);
-            if (hit) return true;
-        }
+        fclose(f);
+        if (hit) return true;
     }
     return false;
 }
