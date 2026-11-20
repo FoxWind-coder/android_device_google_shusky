@@ -252,7 +252,7 @@ struct PsService : public BnPowerSense {
             std::string v = jget(in_json, "cap" + std::to_string(d));
             if (!v.empty()) SetProperty(std::string(kPropPrefix) + "cap" + std::to_string(d), v);
         }
-        for (const char* k : {"soc", "therm", "chrg", "zone"})
+        for (const char* k : {"soc", "therm", "chrg", "zone", "apps"})
             SetProperty(std::string(kPropPrefix) + k, jget(in_json, k));
         return ndk::ScopedAStatus::ok();
     }
