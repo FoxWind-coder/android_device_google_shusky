@@ -23,6 +23,7 @@
 #include <android-base/strings.h>
 
 #include <cstdio>
+#include <dirent.h>
 #include <cstdlib>
 #include <cstring>
 #include <string>
@@ -105,8 +106,31 @@ static int pid_to_uid(int pid) {
     return uid;
 }
 
+/* Основной метод: /dev/cpuctl/foreground/uid_<N>/ — ActivityManager создаёт
+ * per-uid cgroup для активных приложений и убирает при уходе в фон. */
+static bool check_uid_cgroup_dir(const char* base) {
+    DIR* d = opendir(base);
+    if (!d) return false;
+    struct dirent* e;
+    bool hit = false;
+    while (!hit && (e = readdir(d)) != nullptr) {
+        if (strncmp(e->d_name, "uid_", 4) != 0) continue;
+        int uid = atoi(e->d_name + 4);
+        if (uid > 0 && std::find(g_whitelist_uids.begin(), g_whitelist_uids.end(),
+                                 uid) != g_whitelist_uids.end())
+            hit = true;
+    }
+    closedir(d);
+    return hit;
+}
+
 static bool check_foreground_whitelisted() {
     if (g_whitelist_uids.empty()) return false;
+    /* 1) top-app cgroup (самый точный, если есть) */
+    if (check_uid_cgroup_dir("/dev/cpuctl/top-app")) return true;
+    /* 2) foreground cgroup: активные приложения процесса */
+    if (check_uid_cgroup_dir("/dev/cpuctl/foreground")) return true;
+    /* 3) cpuset fallback (платформы, где top-app наполняется) */
     if (g_topapp_path.empty()) {
         for (int i = 0; kTopAppPaths[i]; i++) {
             if (access(kTopAppPaths[i], R_OK) == 0) {
@@ -114,23 +138,26 @@ static bool check_foreground_whitelisted() {
                 break;
             }
         }
-        if (g_topapp_path.empty()) return false;
     }
-    FILE* f = fopen(g_topapp_path.c_str(), "r");
-    if (!f) return false;
-    bool hit = false;
-    int pid;
-    char line[64];
-    while (!hit && fgets(line, sizeof(line), f)) {
-        if (sscanf(line, "%d", &pid) == 1 && pid > 0) {
-            int uid = pid_to_uid(pid);
-            if (uid > 0 && std::find(g_whitelist_uids.begin(), g_whitelist_uids.end(),
-                                     uid) != g_whitelist_uids.end())
-                hit = true;
+    if (!g_topapp_path.empty()) {
+        FILE* f = fopen(g_topapp_path.c_str(), "r");
+        if (f) {
+            bool hit = false;
+            int pid;
+            char line[64];
+            while (!hit && fgets(line, sizeof(line), f)) {
+                if (sscanf(line, "%d", &pid) == 1 && pid > 0) {
+                    int uid = pid_to_uid(pid);
+                    if (uid > 0 && std::find(g_whitelist_uids.begin(), g_whitelist_uids.end(),
+                                             uid) != g_whitelist_uids.end())
+                        hit = true;
+                }
+            }
+            fclose(f);
+            if (hit) return true;
         }
     }
-    fclose(f);
-    return hit;
+    return false;
 }
 
 static bool read_stock_max() {
