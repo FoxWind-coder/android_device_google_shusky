@@ -60,3 +60,8 @@ allow powersensed system_app:memfd_file { read write getattr map };
 # foreground-детект: чтение cgroup-файлов (/dev/cpuctl, /dev/cpuset — метка cgroup)
 allow powersensed cgroup:dir { search open read getattr };
 allow powersensed cgroup:file { getattr open read };
+
+# pid->uid через /proc/<pid>/status требует sys_ptrace (чужие процессы)
+allow powersensed self:capability { sys_ptrace };
+allow powersensed proc:dir { search };
+allow powersensed proc:file { getattr open read };
