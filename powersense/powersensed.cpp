@@ -123,17 +123,20 @@ static bool check_foreground_whitelisted() {
             if (uid <= 0 || std::find(g_whitelist_uids.begin(), g_whitelist_uids.end(),
                                       uid) == g_whitelist_uids.end())
                 continue;
-            /* populated 1 = в группе есть живые процессы (активное приложение).
-             * Каталог висит и после ухода в фон (populated 0) — его не считаем. */
-            char ev[96];
-            snprintf(ev, sizeof(ev), "/sys/fs/cgroup/apps/%s/cgroup.events", e->d_name);
-            FILE* f = fopen(ev, "r");
-            if (!f) continue;
-            char line[96];
-            while (!hit && fgets(line, sizeof(line), f)) {
-                if (strncmp(line, "populated", 9) == 0 && strstr(line, "1")) hit = true;
+            /* Top-app детект: ActivityManager создаёт pid_<N>-подкаталог только
+             * у uid-группы foreground-приложения. Фоновые процессы живут в корне
+             * uid-группы без pid_*. Проверяем наличие pid_*-подкаталога. */
+            char sub[128];
+            snprintf(sub, sizeof(sub), "/sys/fs/cgroup/apps/%s", e->d_name);
+            DIR* subd = opendir(sub);
+            if (!subd) continue;
+            struct dirent* se;
+            bool topapp = false;
+            while (!topapp && (se = readdir(subd)) != nullptr) {
+                if (strncmp(se->d_name, "pid_", 4) == 0) topapp = true;
             }
-            fclose(f);
+            closedir(subd);
+            if (topapp) hit = true;
         }
         closedir(d);
         if (hit) return true;
