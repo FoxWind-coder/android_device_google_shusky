@@ -302,6 +302,15 @@ int main() {
         LOG(WARNING) << "powersensed: cpufreq not ready, retry";
         std::this_thread::sleep_for(std::chrono::seconds(2));
     }
+    /* Не трогаем частоты до полной загрузки: расшифровка userdata и запуск
+     * ядра системы должны идти на штатных частотах, иначе watchdog уронит
+     * system_server (boot crash на минимальных частотах при низком заряде). */
+    while (GetProperty("sys.boot_completed", "0") != "1") {
+        std::this_thread::sleep_for(std::chrono::seconds(2));
+    }
+    static std::chrono::steady_clock::time_point boot_grace_until =
+        std::chrono::steady_clock::now() + std::chrono::seconds(120);
+    LOG(INFO) << "powersensed: boot completed, grace 120s (floor 60% stock)";
     ABinderProcess_startThreadPool();
     auto svc = ndk::SharedRefBase::make<PsService>();
     binder_status_t st = AServiceManager_addService(
@@ -343,6 +352,15 @@ int main() {
             }
             if (app_boost) {
                 for (int d = 0; d < 3; d++) cap_khz[d] = 0;
+            }
+
+            /* Grace-период после загрузки: частоты не ниже 60% стока */
+            if (std::chrono::steady_clock::now() < boot_grace_until) {
+                for (int d = 0; d < 3; d++) {
+                    int floor = (int)((long long)g_stock_max[d] * 60 / 100);
+                    if (cap_khz[d] != 0 && cap_khz[d] < floor) cap_khz[d] = floor;
+                    else if (cap_khz[d] == 0) cap_khz[d] = floor;
+                }
             }
 
             // 1) ручные капы
