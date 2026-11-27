@@ -137,17 +137,23 @@ static bool check_foreground_whitelisted() {
      * приложений (ActivityManager). Никакого /proc: никогда не нарушим
      * neverallow на sys_ptrace. */
     DIR* d = opendir("/sys/fs/cgroup/apps");
+    LOG(INFO) << "powersense detect: cg2 opendir=" << (d ? "ok" : "NULL");
     if (d) {
         struct dirent* e;
         bool hit = false;
-        while (!hit && (e = readdir(d)) != nullptr) {
+        int uids_seen = 0, wl_seen = 0;
+        while ((e = readdir(d)) != nullptr) {
             if (strncmp(e->d_name, "uid_", 4) != 0) continue;
+            uids_seen++;
             int uid = atoi(e->d_name + 4);
             if (uid > 0 && std::find(g_whitelist_uids.begin(), g_whitelist_uids.end(),
-                                     uid) != g_whitelist_uids.end())
+                                     uid) != g_whitelist_uids.end()) {
+                wl_seen++; LOG(INFO) << "powersense detect: cg2 MATCH uid_" << uid;
                 hit = true;
+            }
         }
         closedir(d);
+        LOG(INFO) << "powersense detect: cg2 uids=" << uids_seen << " wl_matches=" << wl_seen;
         if (hit) return true;
     }
     return false;
