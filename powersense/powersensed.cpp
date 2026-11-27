@@ -94,20 +94,6 @@ static const char* kTopAppPaths[] = {
 };
 static std::string g_topapp_path;
 
-static int pid_to_uid(int pid) {
-    char path[64];
-    snprintf(path, sizeof(path), "/proc/%d/status", pid);
-    FILE* f = fopen(path, "r");
-    if (!f) return -1;
-    char line[256];
-    int uid = -1;
-    while (fgets(line, sizeof(line), f)) {
-        if (sscanf(line, "Uid: %d", &uid) == 1) break;
-    }
-    fclose(f);
-    return uid;
-}
-
 /* Основной метод: /dev/cpuctl/foreground/uid_<N>/ — ActivityManager создаёт
  * per-uid cgroup для активных приложений и убирает при уходе в фон. */
 static bool check_uid_cgroup_dir(const char* base) {
