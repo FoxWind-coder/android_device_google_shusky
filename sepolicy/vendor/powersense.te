@@ -56,3 +56,7 @@ binder_call(system_app, powersensed)
 binder_call(powersensed, system_app)
 allow system_app powersensed:memfd_file { read write getattr map };
 allow powersensed system_app:memfd_file { read write getattr map };
+
+# foreground-детект: чтение cgroup-файлов (/dev/cpuctl, /dev/cpuset — метка cgroup)
+allow powersensed cgroup:dir { search open read getattr };
+allow powersensed cgroup:file { getattr open read };
