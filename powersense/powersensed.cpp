@@ -88,6 +88,7 @@ static const char* kTopAppPaths[] = {
     "/dev/cpuctl/top-app/tasks",
     "/dev/cpuctl/foreground/tasks",
     "/dev/cpuset/top-app/tasks",
+    "/dev/cpuset/foreground/tasks",
     "/dev/stune/top-app/tasks",
     nullptr,
 };
