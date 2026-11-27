@@ -147,22 +147,21 @@ static bool check_foreground_whitelisted() {
     if (check_uid_cgroup_dir("/dev/cpuctl/top-app")) return true;
     /* 2) foreground cgroup: активные приложения процесса */
     if (check_uid_cgroup_dir("/dev/cpuctl/foreground")) return true;
-    /* 3) pid-файлы всех групп: любой uid из whitelist в любой группе — hit */
-    for (int i = 0; kTopAppPaths[i]; i++) {
-        FILE* f = fopen(kTopAppPaths[i], "r");
-        if (!f) continue;
+    /* 3) cgroup v2 /sys/fs/cgroup/apps/uid_<N>/ — per-uid каталоги активных
+     * приложений (ActivityManager). Никакого /proc: никогда не нарушим
+     * neverallow на sys_ptrace. */
+    DIR* d = opendir("/sys/fs/cgroup/apps");
+    if (d) {
+        struct dirent* e;
         bool hit = false;
-        int pid;
-        char line[64];
-        while (!hit && fgets(line, sizeof(line), f)) {
-            if (sscanf(line, "%d", &pid) == 1 && pid > 0) {
-                int uid = pid_to_uid(pid);
-                if (uid > 0 && std::find(g_whitelist_uids.begin(), g_whitelist_uids.end(),
-                                         uid) != g_whitelist_uids.end())
-                    hit = true;
-            }
+        while (!hit && (e = readdir(d)) != nullptr) {
+            if (strncmp(e->d_name, "uid_", 4) != 0) continue;
+            int uid = atoi(e->d_name + 4);
+            if (uid > 0 && std::find(g_whitelist_uids.begin(), g_whitelist_uids.end(),
+                                     uid) != g_whitelist_uids.end())
+                hit = true;
         }
-        fclose(f);
+        closedir(d);
         if (hit) return true;
     }
     return false;
