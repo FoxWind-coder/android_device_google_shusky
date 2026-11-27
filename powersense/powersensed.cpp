@@ -128,6 +128,21 @@ static bool check_uid_cgroup_dir(const char* base) {
 
 static bool check_foreground_whitelisted() {
     if (g_whitelist_uids.empty()) return false;
+    static int dbg_tick = 0;
+    if ((dbg_tick++ % 15) == 0) {  // раз в ~30 сек
+        std::string wl;
+        for (int u : g_whitelist_uids) { if (!wl.empty()) wl += ","; wl += std::to_string(u); }
+        LOG(INFO) << "powersense detect: wl=[" << wl << "]";
+        for (int i = 0; kTopAppPaths[i]; i++) {
+            FILE* f = fopen(kTopAppPaths[i], "r");
+            if (!f) { LOG(INFO) << "powersense detect: " << kTopAppPaths[i] << " ENOENT"; continue; }
+            int n = 0, pid;
+            char line[64];
+            while (fgets(line, sizeof(line), f)) n++;
+            fclose(f);
+            LOG(INFO) << "powersense detect: " << kTopAppPaths[i] << " pids=" << n;
+        }
+    }
     /* 1) top-app cgroup (самый точный, если есть) */
     if (check_uid_cgroup_dir("/dev/cpuctl/top-app")) return true;
     /* 2) foreground cgroup: активные приложения процесса */
