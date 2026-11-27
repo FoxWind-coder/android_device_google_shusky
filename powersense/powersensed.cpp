@@ -120,9 +120,20 @@ static bool check_foreground_whitelisted() {
         while (!hit && (e = readdir(d)) != nullptr) {
             if (strncmp(e->d_name, "uid_", 4) != 0) continue;
             int uid = atoi(e->d_name + 4);
-            if (uid > 0 && std::find(g_whitelist_uids.begin(), g_whitelist_uids.end(),
-                                     uid) != g_whitelist_uids.end())
-                hit = true;
+            if (uid <= 0 || std::find(g_whitelist_uids.begin(), g_whitelist_uids.end(),
+                                      uid) == g_whitelist_uids.end())
+                continue;
+            /* populated 1 = в группе есть живые процессы (активное приложение).
+             * Каталог висит и после ухода в фон (populated 0) — его не считаем. */
+            char ev[96];
+            snprintf(ev, sizeof(ev), "/sys/fs/cgroup/apps/%s/cgroup.events", e->d_name);
+            FILE* f = fopen(ev, "r");
+            if (!f) continue;
+            char line[96];
+            while (!hit && fgets(line, sizeof(line), f)) {
+                if (strncmp(line, "populated", 9) == 0 && strstr(line, "1")) hit = true;
+            }
+            fclose(f);
         }
         closedir(d);
         if (hit) return true;
