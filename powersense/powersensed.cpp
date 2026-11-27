@@ -84,15 +84,6 @@ static void read_freq_tables() {
 
 /* Foreground-детект: cpuset top-app (ActivityManager сам держит там
  * foreground-процесс). Читаем tasks -> pid -> uid, сравниваем с whitelist. */
-static const char* kTopAppPaths[] = {
-    "/dev/cpuctl/top-app/tasks",
-    "/dev/cpuctl/foreground/tasks",
-    "/dev/cpuset/top-app/tasks",
-    "/dev/cpuset/foreground/tasks",
-    "/dev/stune/top-app/tasks",
-    nullptr,
-};
-static std::string g_topapp_path;
 
 /* Основной метод: /dev/cpuctl/foreground/uid_<N>/ — ActivityManager создаёт
  * per-uid cgroup для активных приложений и убирает при уходе в фон. */
