@@ -114,21 +114,7 @@ static bool check_uid_cgroup_dir(const char* base) {
 
 static bool check_foreground_whitelisted() {
     if (g_whitelist_uids.empty()) return false;
-    static int dbg_tick = 0;
-    if ((dbg_tick++ % 15) == 0) {  // раз в ~30 сек
-        std::string wl;
-        for (int u : g_whitelist_uids) { if (!wl.empty()) wl += ","; wl += std::to_string(u); }
-        LOG(INFO) << "powersense detect: wl=[" << wl << "]";
-        for (int i = 0; kTopAppPaths[i]; i++) {
-            FILE* f = fopen(kTopAppPaths[i], "r");
-            if (!f) { LOG(INFO) << "powersense detect: " << kTopAppPaths[i] << " ENOENT"; continue; }
-            int n = 0;
-            char line[64];
-            while (fgets(line, sizeof(line), f)) n++;
-            fclose(f);
-            LOG(INFO) << "powersense detect: " << kTopAppPaths[i] << " pids=" << n;
-        }
-    }
+
     /* 1) top-app cgroup (самый точный, если есть) */
     if (check_uid_cgroup_dir("/dev/cpuctl/top-app")) return true;
     /* 2) foreground cgroup: активные приложения процесса */
@@ -137,23 +123,17 @@ static bool check_foreground_whitelisted() {
      * приложений (ActivityManager). Никакого /proc: никогда не нарушим
      * neverallow на sys_ptrace. */
     DIR* d = opendir("/sys/fs/cgroup/apps");
-    LOG(INFO) << "powersense detect: cg2 opendir=" << (d ? "ok" : "NULL");
     if (d) {
         struct dirent* e;
         bool hit = false;
-        int uids_seen = 0, wl_seen = 0;
-        while ((e = readdir(d)) != nullptr) {
+        while (!hit && (e = readdir(d)) != nullptr) {
             if (strncmp(e->d_name, "uid_", 4) != 0) continue;
-            uids_seen++;
             int uid = atoi(e->d_name + 4);
             if (uid > 0 && std::find(g_whitelist_uids.begin(), g_whitelist_uids.end(),
-                                     uid) != g_whitelist_uids.end()) {
-                wl_seen++; LOG(INFO) << "powersense detect: cg2 MATCH uid_" << uid;
+                                     uid) != g_whitelist_uids.end())
                 hit = true;
-            }
         }
         closedir(d);
-        LOG(INFO) << "powersense detect: cg2 uids=" << uids_seen << " wl_matches=" << wl_seen;
         if (hit) return true;
     }
     return false;
