@@ -370,11 +370,14 @@ int main() {
                 }
             }
 
-            // 1) ручные капы
-            for (int d = 0; d < 3; d++) {
-                int v = atoi(GetProperty(std::string(kPropPrefix) + std::string("cap") +
-                                         std::to_string(d), "0").c_str());
-                if (v > 0) cap_khz[d] = v;
+            // 1) ручные капы (не перебивают app-boost: исключённое приложение
+            // должно работать на стоке даже при заданном капе)
+            if (!app_boost) {
+                for (int d = 0; d < 3; d++) {
+                    int v = atoi(GetProperty(std::string(kPropPrefix) + std::string("cap") +
+                                             std::to_string(d), "0").c_str());
+                    if (v > 0) cap_khz[d] = v;
+                }
             }
             // 2) SoC-кривая (в процентах от стока)
             auto soc_curve = parse_curve(GetProperty(std::string(kPropPrefix) + std::string("soc"), ""));
@@ -385,7 +388,7 @@ int main() {
                     if (pct >= 0)
                         for (int d = 0; d < 3; d++) {
                             int v = (int)((long long)g_stock_max[d] * pct / 100);
-                            if (cap_khz[d] == 0 || v < cap_khz[d]) cap_khz[d] = v;
+                            if (!app_boost && (cap_khz[d] == 0 || v < cap_khz[d])) cap_khz[d] = v;
                         }
                 }
             }
@@ -400,7 +403,7 @@ int main() {
                     if (pct >= 0)
                         for (int d = 0; d < 3; d++) {
                             int v = (int)((long long)g_stock_max[d] * pct / 100);
-                            if (cap_khz[d] == 0 || v < cap_khz[d]) cap_khz[d] = v;
+                            if (!app_boost && (cap_khz[d] == 0 || v < cap_khz[d])) cap_khz[d] = v;
                         }
                 }
             }
