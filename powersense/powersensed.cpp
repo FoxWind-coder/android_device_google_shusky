@@ -136,7 +136,7 @@ static bool check_foreground_whitelisted() {
         for (int i = 0; kTopAppPaths[i]; i++) {
             FILE* f = fopen(kTopAppPaths[i], "r");
             if (!f) { LOG(INFO) << "powersense detect: " << kTopAppPaths[i] << " ENOENT"; continue; }
-            int n = 0, pid;
+            int n = 0;
             char line[64];
             while (fgets(line, sizeof(line), f)) n++;
             fclose(f);
