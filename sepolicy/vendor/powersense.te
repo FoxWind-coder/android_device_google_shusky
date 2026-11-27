@@ -63,3 +63,7 @@ allow powersensed cgroup:file { getattr open read };
 
 # per-uid cgroup v2 (/sys/fs/cgroup/apps/uid_<N>)
 allow powersensed cgroup:dir { search open read };
+
+# cgroup v2 (/sys/fs/cgroup/apps/uid_<N>) — отдельная метка cgroup_v2
+allow powersensed cgroup_v2:dir { search open read getattr };
+allow powersensed cgroup_v2:file { getattr open read };
